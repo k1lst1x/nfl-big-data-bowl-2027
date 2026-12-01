@@ -39,6 +39,17 @@ We also recomputed the paired MAE gains after dropping each 2025 test receiver i
 
 We tested the coverage of a closer football comparison: recovery from named Combine Speed Out drills and rookie catches tagged OUT in NFL games. There were 267 OUT catches with finite xYAC before applying player-level thresholds. Requiring five such catches and observed Speed Out recovery left nine eligible receivers in 2023, ten in 2024 and four in 2025. The 2025 count fell below our five-player minimum for reporting a model comparison. The OUT label is a coarse match for the Combine drill.
 
+## External check on the 2026 NFL season
+
+We froze the [analysis protocol](https://github.com/k1lst1x/nfl-big-data-bowl-2027/blob/78ef3ee/docs/2026-validation-protocol.md) before scoring 2026 forecasts. We matched the official Combine cohort to [nflverse play-by-play](https://github.com/nflverse/nflverse-data/releases/tag/pbp). Weeks 1–12 provided 770 retained catches for 20 qualifying receivers. The test uses raw YAC because the expected-YAC fields from the two sources differ on matched plays.
+
+| Historical training sample | Mean baseline | Traditional Ridge | Traditional + recovery |
+|---|---:|---:|---:|
+| All 45 eligible players, including the 20 test players | 1.159 | 1.124 | 1.108 |
+| 25 players after removing all 20 test identities | 1.174 | 1.190 | 1.179 |
+
+MAE is in yards per reception. Recovery improved the primary comparison by 0.016 yd/catch. The gain ranged from 0.011 to 0.022 after omitting each test player in turn, below our preselected 0.05 threshold. In the player-disjoint check, recovery improved Ridge by 0.011 and the mean baseline performed best. These checks use new games for the original Combine classes. They do not validate a new rookie cohort or route-specific forecasts. Reproduction and file fingerprints are documented in the [external validation report](2026-validation-results.md).
+
 ## Does recovery repeat within a drill?
 
 At the 35° setting we paired each player's first two distinct attempts with eligible turns in the same named drill. This yielded 78 player-drill pairs across 63 receivers. The Gauntlet supplied 51 pairs. Recovery values across those two attempts had Pearson r = 0.16 and a median absolute difference of 0.13 yards/s. The absolute difference describes agreement in units of speed. The weak correlation suggests limited consistency in ranking players across the paired attempts. No other named drill had ten pairs.
