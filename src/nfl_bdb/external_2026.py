@@ -42,6 +42,12 @@ def score(train, test):
 
 
 def run(root, player_ids, pbp):
+    pbp_sha256 = hashlib.sha256(pbp.read_bytes()).hexdigest()
+    ids_sha256 = hashlib.sha256(player_ids.read_bytes()).hexdigest()
+    if pbp_sha256 != "a1ac625b5bc388f495837f4dd2b55e8479e2f1d4a50ba5fd26153c25476f8f5a":
+        raise ValueError("Play-by-play file does not match the frozen 2026 snapshot")
+    if ids_sha256 != "6b833d40d9518a5cf5cf94b5c462a83c2aca519528740ba2956a8de9823551f0":
+        raise ValueError("Player ID file does not match the frozen 2026 snapshot")
     players = pd.read_csv(root / "players.csv").set_index("nfl_id", verify_integrity=True)
     cohort = players[players.nfl_position.eq("WR") & players.draft_year.between(2023, 2025)]
     ids = pd.read_parquet(player_ids, columns=["nfl_id", "gsis_id"]).dropna().drop_duplicates()
@@ -68,8 +74,7 @@ def run(root, player_ids, pbp):
     if (len(test), int(test.catches.sum())) != (20, 770):
         raise ValueError("The 2026 snapshot differs from the frozen coverage audit")
     return dict(test_players=len(test), test_catches=int(test.catches.sum()),
-                pbp_sha256=hashlib.sha256(pbp.read_bytes()).hexdigest(),
-                ids_sha256=hashlib.sha256(player_ids.read_bytes()).hexdigest(),
+                pbp_sha256=pbp_sha256, ids_sha256=ids_sha256,
                 primary=score(train, test), player_disjoint=score(train.drop(test.index, errors="ignore"), test))
 
 
