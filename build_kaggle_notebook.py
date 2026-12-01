@@ -1,0 +1,102 @@
+"""Package the checked project code into a standalone Kaggle notebook."""
+from pathlib import Path
+
+import nbformat as nbf
+
+root = Path(__file__).resolve().parent
+source = (root / "src/nfl_bdb/analysis.py").read_text()
+source = source.split('if __name__ == "__main__":')[0]
+cells = [
+    nbf.v4.new_markdown_cell(
+        "# Does Combine tracking improve WR YAC forecasts?\n\n"
+        "Team 3 | NFL Big Data Bowl 2027. Attach the official competition input, then Run All. "
+        "Locally set NFL_DATA_DIR to the folder containing the supplied CSVs."
+    ),
+    nbf.v4.new_code_cell(source),
+    nbf.v4.new_code_cell(
+        'import os\n'
+        'from IPython.display import display\n'
+        'if "NFL_DATA_DIR" in os.environ:\n'
+        '    data = Path(os.environ["NFL_DATA_DIR"])\n'
+        'else:\n'
+        '    matches = sorted(Path("/kaggle/input").rglob("combine_tracking.csv"))\n'
+        '    if len(matches) != 1:\n'
+        '        raise ValueError("Attach one official dataset or set NFL_DATA_DIR")\n'
+        '    data = matches[0].parent\n'
+        'results = run(data)\n'
+        'display(pd.Series(results["outcome_flow"], name="Rows retained"))\n'
+        'display(pd.DataFrame(results["coverage"]))\n'
+        'comparison = pd.DataFrame(results["comparisons"])\n'
+        'display(comparison.round(3))'
+    ),
+    nbf.v4.new_code_cell(
+        'primary = comparison.query("window == \'all\' and threshold == 20 and angle == 35").iloc[0]\n'
+        'names = ["Training mean", "Traditional Ridge", "Combined Ridge", "Tracking-only Ridge"]\n'
+        'scores = pd.Series(primary[["mean_baseline", "traditional_ridge", '
+        '"tracking_ridge", "tracking_only_ridge"]].astype(float).to_numpy(), index=names)\n'
+        'ax = scores.plot.barh(color=["#75899b", "#2d6082", "#138879", "#53748c"])\n'
+        'ax.invert_yaxis()\n'
+        'ax.bar_label(ax.containers[0], fmt="%.3f", padding=5)\n'
+        'ax.set_xlim(0, scores.max() * 1.14)\n'
+        'ax.set_xlabel("Held-out MAE (yards per reception)")\n'
+        'ax.set_title(f"2023–2025 pooled seasons, {primary.players} receivers")\n'
+        'ax.figure.tight_layout()\n'
+        'ax.figure.savefig("wr_yac_mae.png", dpi=200, bbox_inches="tight")'
+    ),
+    nbf.v4.new_markdown_cell(
+        "## Does recovery speed travel across draft classes?\n"
+        "Compare rookie-year YAC above expected and raw YAC on the same catches. "
+        "Each test fold holds out one entire draft class. Positive MAE gain favors adding recovery."
+    ),
+    nbf.v4.new_code_cell(
+        'recovery = pd.DataFrame(results["recovery_check"]["by_class"])\n'
+        'recovery["gain"] = recovery["traditional"] - recovery["with_recovery"]\n'
+        'display(recovery.round(3))\n'
+        'gain = recovery.pivot(index="draft_year", columns="outcome", values="gain")\n'
+        'gain = gain.rename(columns={"excess": "YAC above expected", "raw": "Raw YAC"})\n'
+        'ax = gain.plot.bar(rot=0, color=["#148577", "#67839b"])\n'
+        'ax.axhline(0, color="#263746", linewidth=1)\n'
+        'ax.set_xlabel("Held-out draft class")\n'
+        'ax.set_ylabel("Traditional minus recovery MAE (yards per catch)")\n'
+        'ax.set_title("Does a Combine recovery measure improve rookie forecasts?")\n'
+        'ax.figure.tight_layout()\n'
+        'ax.figure.savefig("wr_rookie_recovery.png", dpi=200, bbox_inches="tight")'
+    ),
+    nbf.v4.new_markdown_cell(
+        "## Does recovery repeat within the same drill?\n"
+        "Pair the first two distinct accepted attempts per player and named drill. "
+        "Report the median absolute difference and Pearson correlation by drill. "
+        "The example comes from the largest drill sample and is selected closest to its median gap."
+    ),
+    nbf.v4.new_code_cell(
+        'import matplotlib.pyplot as plt\n'
+        'audit = results["tracking_audit"][35]["repeatability"]\n'
+        'print(f"{audit[\'pairs\']} player-drill pairs across {audit[\'players\']} players")\n'
+        'display(pd.DataFrame(audit["by_drill"]).round(3))\n'
+        'if audit["example"]:\n'
+        '    fig, axes = plt.subplots(1, 2, sharex=True, sharey=True, figsize=(10, 4.5))\n'
+        '    for ax, rep in zip(axes, audit["example"]):\n'
+        '        xy = np.asarray(rep["xy"]) - rep["xy"][0]\n'
+        '        cut = rep["cut_frame"]\n'
+        '        ax.plot(*xy.T, color="#316284", linewidth=2)\n'
+        '        ax.scatter(*xy[0], color="#142a44", label="Start", zorder=3)\n'
+        '        ax.scatter(*xy[cut], color="#e17b38", label="Turn window midpoint", zorder=3)\n'
+        '        ax.set_title(f"Attempt {rep[\'attempt\']} · recovery {rep[\'recovery\']:.2f} yd/s")\n'
+        '        ax.set_xlabel("X from start (yards)")\n'
+        '        ax.set_aspect("equal", adjustable="box")\n'
+        '    axes[0].set_ylabel("Y from start (yards)")\n'
+        '    fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=2, frameon=False)\n'
+        '    rep = audit["example"][0]\n'
+        '    fig.suptitle(f"{rep[\'drill\'].replace(\'_\', \' \').title()} · player {rep[\'player\']}")\n'
+        '    fig.tight_layout(rect=(0, .08, 1, .94))\n'
+        '    fig.savefig("wr_recovery_attempts.png", dpi=200, bbox_inches="tight")\n'
+        '    plt.show()'
+    ),
+]
+notebook = nbf.v4.new_notebook(cells=cells, metadata={
+    "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"}
+})
+nbf.validate(notebook)
+destination = root / "notebooks/05_ridge_analysis.ipynb"
+destination.parent.mkdir(parents=True, exist_ok=True)
+nbf.write(notebook, destination)
