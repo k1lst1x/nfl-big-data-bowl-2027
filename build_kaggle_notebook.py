@@ -130,6 +130,57 @@ cells.extend([
         'plt.show()'
     ),
 ])
+cells.extend([
+    nbf.v4.new_markdown_cell(
+        "## Where does the algorithm select the Gauntlet turn?\n"
+        "Each window is classified by its midpoint in thirds of recorded duration. "
+        "These are timing bins, not annotated drill phases. The example pair has the largest "
+        "midpoint separation in normalized time."
+    ),
+    nbf.v4.new_code_cell(
+        'phase = results["tracking_audit"][35]["repeatability"]["gauntlet_phase"]\n'
+        'bins = ["First third", "Middle third", "Final third"]\n'
+        'display(pd.DataFrame(phase["phase_counts"], index=bins, columns=bins)\n'
+        '        .rename_axis(index="Attempt 1", columns="Attempt 2"))\n'
+        'print("Same-third pairs:", phase["same_third"], "of", phase["pairs"])\n'
+        'print("Same-third Pearson r:", phase["pearson_same_third"])\n'
+        'print("Forward-position audit:", phase["near_forward_end"], "of", phase["forward_windows"])\n'
+        'print("Candidates before 90% forward progress:", phase["interior_candidates"])\n'
+        'if phase["example"]:\n'
+        '    fig, axes = plt.subplots(2, 2, figsize=(10, 6.5))\n'
+        '    for col, rep in enumerate(phase["example"]):\n'
+        '        xy = np.asarray(rep["xy"]) - rep["xy"][0]\n'
+        '        t, s = np.asarray(rep["speed_time"]), np.asarray(rep["speed"])\n'
+        '        i = rep["window_start"]\n'
+        '        lo, hi = t[i], t[i+6]\n'
+        '        selected = (np.asarray(rep["seconds"]) >= lo) & (np.asarray(rep["seconds"]) <= hi)\n'
+        '        ax = axes[0, col]\n'
+        '        ax.plot(*xy.T, color="#316284")\n'
+        '        ax.plot(*xy[selected].T, color="#c26132", linewidth=3)\n'
+        '        ax.scatter(*xy[0], color="#152b44", s=20)\n'
+        '        ax.set_aspect("equal", adjustable="datalim")\n'
+        '        ax.set(title=f"Recorded attempt {col+1}", xlabel="X from start (yd)", ylabel="Y from start (yd)")\n'
+        '        ax = axes[1, col]\n'
+        '        ax.plot(t, s, color="#316284")\n'
+        '        ax.axvspan(lo, hi, color="#c26132", alpha=.24)\n'
+        '        low = i + np.argmin(s[i:i+7])\n'
+        '        ax.scatter(t[[low,i+6]], s[[low,i+6]], color="#c26132", zorder=3)\n'
+        '        ax.set(xlabel="Seconds from first frame", ylabel="Speed (yd/s)", ylim=(0, 13))\n'
+        '    fig.suptitle("Gauntlet: selected turn windows occur late in both recordings")\n'
+        '    fig.tight_layout()\n'
+        '    fig.savefig("wr_gauntlet_phase_audit.png", dpi=200, bbox_inches="tight")\n'
+        '    plt.show()'
+    ),
+])
+speed_out_source = (root / "src/nfl_bdb/speed_out_audit.py").read_text()
+speed_out_source = speed_out_source.split('if __name__ == "__main__":')[0]
+cells.extend([
+    nbf.v4.new_markdown_cell("## Speed Out repeatability without using NFL outcomes"),
+    nbf.v4.new_code_cell(
+        speed_out_source.replace("def run(root):", "def run_speed_out(root):")
+        + "\ndisplay(run_speed_out(data))"
+    ),
+])
 notebook = nbf.v4.new_notebook(cells=cells, metadata={
     "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"}
 })

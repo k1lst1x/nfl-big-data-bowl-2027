@@ -96,10 +96,15 @@ def features(root, cohort, angle_threshold, audit=False, drills=None):
                               recovery=speed[i + 6] - minimum)
                 counts["with_cut"] += 1
                 if audit and group.drill_name.notna().all() and group.attempt.notna().all():
+                    seconds = (group.time - group.time.iloc[0]).dt.total_seconds().to_numpy()
+                    midpoint = (seconds[3:] + seconds[:-3]) / 2
                     repeat_attempts.append(dict(
                         player=player, drill=group.drill_name.iloc[0],
                         attempt=group.attempt.iloc[0], event=event,
-                        recovery=record["recovery"], xy=xy.tolist(), cut_frame=int(i + 5)))
+                        recovery=record["recovery"], xy=xy.tolist(), cut_frame=int(i + 5),
+                        seconds=seconds.tolist(), speed=speed.tolist(),
+                        speed_time=midpoint.tolist(), window_start=int(i),
+                        candidate_frames=(candidates + 5).tolist()))
         records.append(record)
     attempts = pd.DataFrame(records).reindex(columns=["nfl_id", *TRACK])
     if audit:
@@ -111,7 +116,8 @@ def recovery_repeatability(records):
     """Use the first two distinct accepted attempts of the same named drill."""
     frame = pd.DataFrame(records)
     if frame.empty:
-        return {"pairs": 0, "players": 0, "by_drill": [], "example": []}
+        return {"pairs": 0, "players": 0, "by_drill": [], "example": [],
+                "gauntlet_phase": gauntlet_phase_audit([])}
     frame = frame.sort_values(["attempt", "event"]).drop_duplicates(
         ["player", "drill", "attempt"])
     pairs = []
@@ -121,7 +127,8 @@ def recovery_repeatability(records):
             pairs.append(dict(player=int(first["player"]), drill=drill,
                               first=first, second=second))
     if not pairs:
-        return {"pairs": 0, "players": 0, "by_drill": [], "example": []}
+        return {"pairs": 0, "players": 0, "by_drill": [], "example": [],
+                "gauntlet_phase": gauntlet_phase_audit([])}
     rows = []
     for drill, group in pd.DataFrame(pairs).groupby("drill"):
         a = group["first"].map(lambda rep: rep["recovery"]).to_numpy()
@@ -136,7 +143,60 @@ def recovery_repeatability(records):
     example = min(common, key=lambda pair: (
         abs(abs(pair["first"]["recovery"] - pair["second"]["recovery"]) - median), pair["player"]))
     return dict(pairs=len(pairs), players=len({pair["player"] for pair in pairs}),
-                by_drill=rows, example=[example["first"], example["second"]])
+                by_drill=rows, example=[example["first"], example["second"]],
+                gauntlet_phase=gauntlet_phase_audit(pairs))
+
+
+def gauntlet_phase_audit(pairs):
+    """Compare the phase of selected windows using thirds of recorded duration."""
+    rows = []
+    for pair in pairs:
+        if pair["drill"] != "GAUNTLET_DRILL":
+            continue
+        reps = [pair["first"], pair["second"]]
+        progress = []
+        for rep in reps:
+            start = rep["window_start"]
+            center = (rep["speed_time"][start] + rep["speed_time"][start + 6]) / 2
+            progress.append(center / rep["seconds"][-1])
+        phases = tuple(min(int(value * 3), 2) for value in progress)
+        rows.append((phases, reps, abs(progress[0] - progress[1])))
+    # Estimate the running axis before the late turn, independent of YAC.
+    forward_progress = []
+    interior_counts = {"attempts": 0, "both_attempts": 0, "pairs_evaluable": 0}
+    for _, reps, _ in rows:
+        interior = []
+        for rep in reps:
+            xy = np.asarray(rep["xy"])
+            seconds = np.asarray(rep["seconds"])
+            early_xy = np.column_stack([np.interp([2, 5], seconds, axis) for axis in xy.T])
+            direction = early_xy[1] - early_xy[0]
+            if seconds[-1] < 5 or np.linalg.norm(direction) == 0:
+                continue
+            projection = (xy - xy[0]) @ direction
+            if projection.max() > 0:
+                progress = projection / projection.max()
+                forward_progress.append(float(progress[rep["cut_frame"]]))
+                interior.append(bool(np.any(progress[rep["candidate_frames"]] < 0.9)))
+        if len(interior) == 2:
+            interior_counts["pairs_evaluable"] += 1
+            interior_counts["both_attempts"] += int(all(interior))
+        interior_counts["attempts"] += sum(interior)
+    matrix = np.zeros((3, 3), dtype=int)
+    for phases, _, _ in rows:
+        matrix[phases] += 1
+    same = [reps for phases, reps, _ in rows if phases[0] == phases[1]]
+    values = np.asarray([[r["recovery"] for r in reps] for reps in same])
+    correlation = (float(np.corrcoef(values.T)[0, 1])
+                   if len(values) >= 10 and min(values.std(axis=0)) > 0 else None)
+    examples = sorted(rows, key=lambda row: -row[2])
+    return dict(pairs=len(rows), same_third=len(same), phase_counts=matrix.tolist(),
+                pearson_same_third=correlation,
+                forward_windows=len(forward_progress), interior_candidates=interior_counts,
+                near_forward_end={str(threshold): sum(value >= threshold for value in forward_progress)
+                                  for threshold in (0.85, 0.9, 0.95)},
+                median_gap_same_third=float(np.median(abs(values[:, 0] - values[:, 1]))) if same else None,
+                example=examples[0][1] if examples else [])
 
 
 def evaluate(table):

@@ -41,6 +41,14 @@ The builder creates the standalone Kaggle notebook at `notebooks/05_ridge_analys
 
 The within-drill audit used the first two distinct accepted attempts with detected turns, ordered by attempt number and then event ID. It found 78 pairs across 63 WRs. The Gauntlet had 51 pairs (Pearson r = 0.160, median absolute gap = 0.133 yards/s). All other drills had fewer than ten pairs each. The trajectory illustration uses the pair closest to the Gauntlet median gap. Its markers mark the center of the detected turn window.
 
+A separate timing audit assigned each window midpoint to one of three equal thirds of its recording. All 51 pairs fell in the final-third/final-third cell. Within this subset, Pearson r remained 0.160 and the median absolute recovery gap remained 0.133 yards/s. These bins measure recording time. Matching the same movement across attempts requires drill-phase labels. The trajectory and speed illustration uses the largest normalized timing difference.
+
+We also checked where the windows fall along the running line. We estimated the forward axis from displacement between seconds 2 and 5, then projected each trajectory onto that axis. The selected turn centers were beyond 90% of the maximum recorded forward displacement in all 102 attempts, and beyond 95% in 99. This exploratory check uses trajectory geometry and cannot identify the last catch or the official drill boundary. For film review, mark that boundary first, then show whether the selected window falls inside the intended segment before comparing receivers' recovery values.
+
+Could we keep the same detector and simply mask out the end of the recording? We checked every candidate meeting the original 35° turn and 3 yd/s speed gates. None of the 102 paired attempts had a qualifying center before 90% of recorded forward progress. The supplied Gauntlet tracking has player rows and no ball tracks or catch markers. An end mask would therefore leave zero paired measurements under this detector, and the recording cannot identify which turns occur after the last catch. For a comparable recovery measure, coaches would need to tag a specific cut on film or use a drill with a defined cut and check its repeatability before grading players.
+
+![Gauntlet turn window timing audit](figures/wr_gauntlet_phase_audit.png)
+
 A spot check of 10 retained plays sampled with seed 501 found a completed pass to the attributed receiver in every supplied description, including examples with zero and negative YAC. The descriptions corroborate reception attribution; they do not independently reconstruct catch coordinates or verify exact YAC distance.
 
 1. Question — can Combine movement improve YAC forecasts beyond traditional measures?

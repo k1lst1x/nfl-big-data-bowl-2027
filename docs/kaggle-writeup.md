@@ -2,7 +2,7 @@
 
 Team 3 · NFL Big Data Bowl 2027
 
-**Scouting takeaway.** Compare raw YAC with YAC above expected before drawing conclusions about a receiver's production after the catch. Use Combine recovery to select film clips and check technique. Our forward test of eight rookies provides too little evidence to assign a recovery-based grade.
+**Scouting takeaway.** Tag the cut before using Combine tracking to grade recovery. In 102 paired Gauntlet attempts, our detector found qualifying turns only near the end of recorded forward progress. Recovery added no consistent accuracy to rookie YAC forecasts. For NFL production, compare raw YAC with YAC above expected before drawing conclusions about a receiver.
 
 Scouts can see how quickly a receiver changes direction during a Combine drill. We asked whether that information improves forecasts of average regular-season yards after catch (YAC) beyond conventional Combine measurements.
 
@@ -39,17 +39,6 @@ We also recomputed the paired MAE gains after dropping each 2025 test receiver i
 
 We tested the coverage of a closer football comparison: recovery from named Combine Speed Out drills and rookie catches tagged OUT in NFL games. There were 267 OUT catches with finite xYAC before applying player-level thresholds. Requiring five such catches and observed Speed Out recovery left nine eligible receivers in 2023, ten in 2024 and four in 2025. The 2025 count fell below our five-player minimum for reporting a model comparison. The OUT label is a coarse match for the Combine drill.
 
-## External check on the 2026 NFL season
-
-We froze the [analysis protocol](https://github.com/k1lst1x/nfl-big-data-bowl-2027/blob/78ef3ee/docs/2026-validation-protocol.md) before scoring 2026 forecasts. We matched the official Combine cohort to [nflverse play-by-play](https://github.com/nflverse/nflverse-data/releases/tag/pbp). Weeks 1–12 provided 770 retained catches for 20 qualifying receivers. The test uses raw YAC because the expected-YAC fields from the two sources differ on matched plays.
-
-| Historical training sample | Mean baseline | Traditional Ridge | Traditional + recovery |
-|---|---:|---:|---:|
-| All 45 eligible players, including the 20 test players | 1.159 | 1.124 | 1.108 |
-| 25 players after removing all 20 test identities | 1.174 | 1.190 | 1.179 |
-
-MAE is in yards per reception. Recovery improved the primary comparison by 0.016 yd/catch. The gain ranged from 0.011 to 0.022 after omitting each test player in turn, below our preselected 0.05 threshold. In the player-disjoint check, recovery improved Ridge by 0.011 and the mean baseline performed best. These checks use new games for the original Combine classes. They do not validate a new rookie cohort or route-specific forecasts. Reproduction and file fingerprints are documented in the [external validation report](2026-validation-results.md).
-
 ## Does recovery repeat within a drill?
 
 At the 35° setting we paired each player's first two distinct attempts with eligible turns in the same named drill. This yielded 78 player-drill pairs across 63 receivers. The Gauntlet supplied 51 pairs. Recovery values across those two attempts had Pearson r = 0.16 and a median absolute difference of 0.13 yards/s. The absolute difference describes agreement in units of speed. The weak correlation suggests limited consistency in ranking players across the paired attempts. No other named drill had ten pairs.
@@ -57,6 +46,20 @@ At the 35° setting we paired each player's first two distinct attempts with eli
 The trajectory figure shows a Gauntlet pair selected because its recovery gap is closest to that drill's median. The detected windows give 0.72 and 0.59 yards/s for the two attempts. These are turns selected by the algorithm. The windows can capture different parts of the drill. The audit covers accepted attempts with qualifying turns and does not establish why recovery added little to the YAC forecast.
 
 ![Two Gauntlet trajectories for the same player, showing the detected turn windows](figures/wr_recovery_attempts.png)
+
+As a timing check, we divided each recording into equal thirds and assigned the selected turn window by its midpoint. Both windows were in the final third for all 51 pairs, so restricting the analysis to same-third pairs leaves Pearson r = 0.16 and the median absolute gap at 0.13 yards/s. These bins describe relative recording time. Identifying matching football movements would require drill-phase annotations. The figure shows the pair with the largest difference in normalized window timing.
+
+We also checked where the windows fall along the running line. We estimated the forward axis from displacement between seconds 2 and 5, then projected each trajectory onto that axis. The selected turn centers were beyond 90% of the maximum recorded forward displacement in all 102 attempts, and beyond 95% in 99. This exploratory check uses trajectory geometry and cannot identify the last catch or the official drill boundary. For film review, mark that boundary first, then show whether the selected window falls inside the intended segment before comparing receivers' recovery values.
+
+Could we keep the same detector and simply mask out the end of the recording? We checked every candidate meeting the original 35° turn and 3 yd/s speed gates. None of the 102 paired attempts had a qualifying center before 90% of recorded forward progress. The supplied Gauntlet tracking has player rows and no ball tracks or catch markers. An end mask would therefore leave zero paired measurements under this detector, and the recording cannot identify which turns occur after the last catch. For a comparable recovery measure, coaches would need to tag a specific cut on film or use a drill with a defined cut and check its repeatability before grading players.
+
+![Gauntlet trajectories and speed traces for the pair with the largest normalized timing difference](figures/wr_gauntlet_phase_audit.png)
+
+## A Speed Out follow-up
+
+Before using any NFL outcomes for this follow-up, we compared the largest qualifying turn with the first sustained turn in each named Speed Out drill. The sustained rule uses the middle of the first three consecutive windows that each meet the original 35° turn and 3 yd/s speed thresholds. We used the same first two distinct attempts per receiver for both methods and compared only pairs measurable by both.
+
+There were six available pairs in Speed Out Left and 11 in Speed Out Route Left. Four pairs in each drill qualified for the comparison. The median absolute between-attempt recovery gap fell from 0.160 to 0.051 yd/s in Speed Out Left and from 0.165 to 0.055 yd/s in Speed Out Route Left. Dropping any one pair preserved the smaller gap in Speed Out Left. In Speed Out Route Left the result depended on which pair was omitted. This exploratory result supports testing the proposed window on a larger sample with independently tagged cuts. These trajectories provide no labeled cut and this comparison does not measure YAC forecast improvement.
 
 ## Broader check on raw YAC
 
