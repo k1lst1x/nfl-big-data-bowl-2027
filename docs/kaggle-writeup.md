@@ -2,6 +2,8 @@
 
 Team 3 · NFL Big Data Bowl 2027
 
+**Scouting takeaway.** Compare raw YAC with YAC above expected before drawing conclusions about a receiver's production after the catch. Use Combine recovery to select film clips and check technique. Our forward test of eight rookies provides too little evidence to assign a recovery-based grade.
+
 Scouts can see how quickly a receiver changes direction during a Combine drill. We asked whether that information improves forecasts of average regular-season yards after catch (YAC) beyond conventional Combine measurements.
 
 ## The draft-class test
@@ -17,6 +19,25 @@ We isolated one candidate scouting measure, the speed a receiver regains after a
 Values are MAE in yards per catch for YAC above expected. Traditional Ridge beat the training mean in each held-out class for this outcome. On raw YAC from the same catches, the training mean beat traditional Ridge in all three classes. The change in outcome was more consequential than adding recovery. Recovery improved residual MAE by less than 0.001 yards in 2025 and worsened it in 2023 and 2024. With three small classes, treat this as an exploratory result. The holdouts evaluate generalization across classes, including training on later years when testing earlier classes.
 
 ![Held-out MAE improvement from traditional Combine measurements for raw and above-expected YAC](figures/wr_outcome_comparison.png)
+
+### Chronological check: train on 2023–2024, test on 2025
+
+The 2025 split is the forward-in-time check in the class comparison above. We trained and tuned on 26 receivers from the 2023–2024 classes and evaluated eight 2025 rookies on 265 catches. Both outcomes used the same test catches. MAE is in yards per reception.
+
+| 2025 outcome | Training mean | Traditional Ridge | Traditional + recovery |
+|---|---:|---:|---:|
+| Raw YAC | 1.145 | 1.149 | 1.158 |
+| YAC above expected | 0.581 | 0.533 | 0.532 |
+
+On above-expected YAC, traditional Ridge reduced MAE by 0.049 yards per catch compared with the training mean. Recovery reduced it by just 0.00023 beyond traditional Ridge. On raw YAC, adding recovery increased MAE by 0.00875. This previously examined, eight-player holdout supports a follow-up on a new class with the feature and model choices frozen in advance.
+
+We also recomputed the paired MAE gains after dropping each 2025 test receiver in turn, holding the forecasts fixed. Traditional Ridge's gain for YAC above expected ranged from −0.0012 to +0.0789 yd/catch. Adding recovery ranged from −0.00007 to +0.00062 on that outcome and was worse than traditional Ridge across all eight omissions for raw YAC. These ranges describe sensitivity to sample composition.
+
+![Forward-test sensitivity to omitting one receiver](figures/wr_2025_player_sensitivity.png)
+
+### Drill-to-route feasibility
+
+We tested the coverage of a closer football comparison: recovery from named Combine Speed Out drills and rookie catches tagged OUT in NFL games. There were 267 OUT catches with finite xYAC before applying player-level thresholds. Requiring five such catches and observed Speed Out recovery left nine eligible receivers in 2023, ten in 2024 and four in 2025. The 2025 count fell below our five-player minimum for reporting a model comparison. The OUT label is a coarse match for the Combine drill.
 
 ## Does recovery repeat within a drill?
 

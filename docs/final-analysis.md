@@ -19,6 +19,8 @@ Tracking-only Ridge scored 1.277 in the primary comparison. At 25° and 45° the
 
 The follow-up uses a common set of 34 receivers and 1,406 rookie catches with finite xYAC and at least 20 retained catches per player. Each outer test fold holds out a draft class. The model adds only the recovery feature to the traditional inputs. The raw-YAC control uses exactly the same catches and players. See the Kaggle writeup for class-specific errors. Use both outcome definitions in the presentation to illustrate how the evaluation target changes the baseline comparison.
 
+The 2025 forward test also reports the minimum and maximum paired MAE gain after removing one held-out receiver at a time. It keeps all predictions fixed, so these bounds measure dependence on the test composition. The route feasibility check uses only OUT catches and reports counts for pooled recovery and recovery calculated only from named Speed Out drills. Both require five catches per player. Forward model scoring requires at least eight training and five test players.
+
 ```bash
 PYTHONPATH=src python -m nfl_bdb.analysis --data-dir /path/to/official/csvs --output outputs/final/results.json
 python build_kaggle_notebook.py

@@ -19,7 +19,7 @@ def outcomes(root, cohort):
     keys = ["game_id", "play_id", "nfl_id"]
     plays = pd.read_csv(root / "player_play.csv", usecols=keys + [
         "target", "pass_result", "rec_yards", "yards_after_catch", "expected_yards_after_catch",
-        "play_nullified_by_penalty", "play_description",
+        "play_nullified_by_penalty", "play_description", "route_ran",
     ])
     games = pd.read_csv(root / "games.csv", usecols=["game_id", "season", "season_type"])
     if plays[keys].isna().any().any() or plays.duplicated(keys).any():
@@ -47,13 +47,15 @@ def outcomes(root, cohort):
     return selected, counts
 
 
-def features(root, cohort, angle_threshold, audit=False):
+def features(root, cohort, angle_threshold, audit=False, drills=None):
     frames = pd.read_csv(root / "combine_tracking.csv", usecols=[
         "nfl_id", "event_id", "draft_year", "entity_type", "time", "drill_type",
         "drill_name", "attempt", "x", "y", "s"])
     frames = frames[frames.nfl_id.isin(cohort.index) & frames.entity_type.eq("PLAYER")
                     & frames.drill_type.isin(["FORTY_YARD_DASH", "SKILL_DRILLS_WR"])]
     frames = frames[frames.draft_year.eq(frames.nfl_id.map(cohort.draft_year))]
+    if drills is not None:
+        frames = frames[frames.drill_name.isin(drills)]
     frames["time"] = pd.to_datetime(frames.time, errors="coerce")
     records = []
     repeat_attempts = []
@@ -161,7 +163,7 @@ def evaluate(table):
     return result
 
 
-def rookie_recovery(plays, cohort, predictors):
+def rookie_recovery(plays, cohort, predictors, min_catches=20, forward_only=False):
     """Hold out entire draft classes on a common rookie-year sample."""
     eligible = plays[plays.rookie & np.isfinite(plays.expected_yards_after_catch)].copy()
     eligible["excess"] = eligible.yards_after_catch - eligible.expected_yards_after_catch
@@ -170,15 +172,19 @@ def rookie_recovery(plays, cohort, predictors):
         raw=("yards_after_catch", "mean"))
     players = players.join(cohort[["draft_year"]], validate="one_to_one")
     players = players.join(predictors, validate="one_to_one")
-    players = players[players.catches.ge(20) & players.recovery.notna()].sort_index()
+    players = players[players.catches.ge(min_catches) & players.recovery.notna()].sort_index()
     rows = []
     for year in sorted(players.draft_year.unique()):
-        train = players[players.draft_year.ne(year)]
+        if forward_only and year != 2025:
+            continue
+        train = players[players.draft_year.lt(year) if forward_only else players.draft_year.ne(year)]
         test = players[players.draft_year.eq(year)]
+        if len(train) < 8 or len(test) < 5:
+            continue
         for label in ("excess", "raw"):
             row = dict(draft_year=int(year), outcome=label, players=len(test),
                        catches=int(test.catches.sum()))
-            row["training_mean"] = float(abs(test[label] - train[label].mean()).mean())
+            errors = {"training_mean": abs(test[label] - train[label].mean())}
             for name, columns in [("traditional", TRAD), ("with_recovery", TRAD + ["recovery"])]:
                 model = GridSearchCV(
                     make_pipeline(SimpleImputer(strategy="median", keep_empty_features=True),
@@ -186,9 +192,21 @@ def rookie_recovery(plays, cohort, predictors):
                     {"ridge__alpha": [.1, 1, 10, 100]},
                     cv=KFold(4, shuffle=True, random_state=501), scoring="neg_mean_absolute_error")
                 model.fit(train[columns], train[label])
-                row[name] = float(abs(test[label] - model.predict(test[columns])).mean())
+                errors[name] = abs(test[label] - model.predict(test[columns]))
+            row.update({name: float(err.mean()) for name, err in errors.items()})
+            if year == 2025:
+                row["training_players"] = len(train)
+                row["omit_one_test_player"] = {}
+                for name, gain in {
+                    "traditional_vs_mean": errors["training_mean"] - errors["traditional"],
+                    "recovery_vs_traditional": errors["traditional"] - errors["with_recovery"],
+                }.items():
+                    omitted = (gain.sum() - gain) / (len(gain) - 1)
+                    row["omit_one_test_player"][name] = [float(omitted.min()), float(omitted.max())]
             rows.append(row)
-    return {"rookie_plays_with_xyac": len(eligible), "by_class": rows}
+    return {"rookie_plays_with_xyac": len(eligible),
+            "eligible_players_by_class": {int(k): int(v) for k, v in players.groupby("draft_year").size().items()},
+            "by_class": rows}
 
 
 def run(root):
@@ -204,6 +222,13 @@ def run(root):
         x = combine[TRAD].join(movement, validate="one_to_one")
         if angle == 35:
             recovery_check = rookie_recovery(plays, cohort, x)
+            out_plays = plays[plays.route_ran.astype("string").str.strip().str.upper().eq("OUT")]
+            route_check = rookie_recovery(out_plays, cohort, x, min_catches=5, forward_only=True)
+            speed_out, _ = features(root, cohort, 35, drills={
+                "SPEED_OUT_ROUTE_LEFT", "SPEED_OUT_ROUTE_RIGHT", "SPEED_OUT_LEFT", "SPEED_OUT_RIGHT"
+            })
+            route_check["matched_drill"] = rookie_recovery(
+                out_plays, cohort, combine[TRAD].join(speed_out), min_catches=5, forward_only=True)
         coverage[angle] = x.loc[cohort.index, TRACK].notna().sum().to_dict()
         for window in ["all", "rookie"] if angle == 35 else ["all"]:
             sample = plays if window == "all" else plays[plays.rookie]
@@ -220,7 +245,8 @@ def run(root):
                                       **error.mean().to_dict(), gain=float(gain.mean()),
                                       descriptive_interval=np.quantile(samples, [.025, .975]).tolist()))
     return dict(cohort=len(cohort), outcome_flow=counts, tracking_audit=audits,
-                coverage=coverage, comparisons=summaries, recovery_check=recovery_check)
+                coverage=coverage, comparisons=summaries, recovery_check=recovery_check,
+                route_check=route_check)
 
 
 def main():

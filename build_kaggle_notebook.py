@@ -93,6 +93,43 @@ cells = [
         '    plt.show()'
     ),
 ]
+cells.extend([
+    nbf.v4.new_markdown_cell(
+        "## Can the conclusion survive one missing receiver?\n"
+        "For the fixed 2025 forecasts, recompute paired MAE gains after omitting "
+        "each test receiver in turn. The ranges describe sensitivity, not confidence intervals. "
+        "The OUT-route check requires five eligible catches per player and skips scoring "
+        "if fewer than five test players or eight training players qualify."
+    ),
+    nbf.v4.new_code_cell(
+        'route = results["route_check"]\n'
+        'print("OUT-route coverage, pooled drill recovery:", route["eligible_players_by_class"])\n'
+        'print("OUT-route coverage, matching Speed Out drills:", route["matched_drill"]["eligible_players_by_class"])\n'
+        'for label, report in [("Pooled drills", route), ("Matching drills", route["matched_drill"])]:\n'
+        '    if report["by_class"]:\n'
+        '        display(pd.DataFrame(report["by_class"]))\n'
+        '    else:\n'
+        '        print(f"{label}: sample too small for a 2025 model comparison.")\n'
+        'test = [r for r in results["recovery_check"]["by_class"] if r["draft_year"] == 2025]\n'
+        'fig, axes = plt.subplots(1, 2, sharey=True, figsize=(11, 3.8))\n'
+        'for ax, key, title in zip(axes, ["traditional_vs_mean", "recovery_vs_traditional"],\n'
+        '                          ["Traditional Ridge vs. mean", "Adding recovery to Ridge"]):\n'
+        '    for i, row in enumerate(test):\n'
+        '        lower, upper = row["omit_one_test_player"][key]\n'
+        '        gain = (row["training_mean"] - row["traditional"] if key == "traditional_vs_mean"\n'
+        '                else row["traditional"] - row["with_recovery"])\n'
+        '        ax.hlines(i, lower, upper, color="#316284", linewidth=4)\n'
+        '        ax.scatter(gain, i, color="#148577", zorder=3)\n'
+        '    ax.axvline(0, color="#263746", linestyle="--")\n'
+        '    ax.set_title(title)\n'
+        '    ax.set_xlabel("MAE gain (yd/catch)")\n'
+        'axes[0].set_yticks([0, 1], ["YAC above expected", "Raw YAC"])\n'
+        'fig.suptitle("2025 holdout: full sample (dot) and leave-one-player-out range (line)")\n'
+        'fig.tight_layout()\n'
+        'fig.savefig("wr_2025_player_sensitivity.png", dpi=200, bbox_inches="tight")\n'
+        'plt.show()'
+    ),
+])
 notebook = nbf.v4.new_notebook(cells=cells, metadata={
     "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"}
 })
